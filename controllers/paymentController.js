@@ -1,0 +1,162 @@
+const paymentCreateController = async (req, res) => {
+    try {
+        const { coupon = null } = req.body;
+        const user = req.user;
+
+        if (!user?._id) {
+            return res.status(401).json({
+                success: false,
+                message: 'You are not logged in'
+            });
+        }
+
+        const existingCarts = await Cart.find({
+            owner: user._id
+        })
+            .populate('productId')
+            .lean();
+
+        if (!existingCarts.length) {
+            return res.status(404).json({
+                success: false,
+                message: 'Cart not found'
+            });
+        }
+
+        let total = 0;
+
+        for (const cart of existingCarts) {
+            if (!cart.productId) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Cart contains an unavailable product'
+                });
+            }
+
+            total += cart.productId.price * cart.quantity;
+        }
+
+        let couponDiscount = 0;
+
+        if (coupon) {
+            const existingCoupon = await Coupon.findOne({
+                code: coupon.trim().toUpperCase()
+            });
+
+            if (!existingCoupon) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Invalid coupon code'
+                });
+            }
+
+            if (
+                existingCoupon.expireAt &&
+                existingCoupon.expireAt < new Date()
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Coupon has expired'
+                });
+            }
+
+            if (
+                existingCoupon.redeemedBy.some((userId) =>
+                    userId.equals(user._id)
+                )
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Coupon already used'
+                });
+            }
+
+            if (total < existingCoupon.minPurchase) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Minimum purchase amount is ${existingCoupon.minPurchase}`
+                });
+            }
+
+            if (existingCoupon.discountType === 'percent') {
+                couponDiscount =
+                    (total * existingCoupon.discountValue) / 100;
+            } else if (existingCoupon.discountType === 'fixed') {
+                couponDiscount = existingCoupon.discountValue;
+            }
+        }
+
+        total = Math.max(0, total - couponDiscount);
+
+        const tran_id = `ECOM-${Date.now()}`;
+
+        const dbUser = await User.findById(user._id).lean();
+        const customer = req.body.customer || {};
+
+        const paymentData = {
+            store_id: 'aamarpaytest',
+            tran_id: tran_id,
+            success_url: 'http://www.merchantdomain.com/successpage.html',
+            fail_url: 'http://www.merchantdomain.com/failedpage.html',
+            cancel_url: 'http://www.merchantdomain.com/cancelpage.html',
+            amount: total,
+            currency: 'BDT',
+            signature_key: 'dbb74894e82415a2f7ff0ec3a97e4183',
+            desc: 'Ecommerce Order Payment',
+            cus_name: customer.name || dbUser?.fullName || 'Customer',
+            cus_email:
+                customer.email ||
+                dbUser?.email ||
+                user.email ||
+                'customer@example.com',
+            cus_add1: customer.address1 || 'N/A',
+            cus_add2: customer.address2 || '',
+            cus_city: customer.city || 'Dhaka',
+            cus_state: customer.state || 'Dhaka',
+            cus_postcode: customer.postcode || '1000',
+            cus_country: customer.country || 'Bangladesh',
+            cus_phone: customer.phone || '01700000000',
+            type: 'json'
+        };
+
+        const response = await axios.post(
+            'https://sandbox.aamarpay.com/jsonpost.php',
+            paymentData,
+            {
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            }
+        );
+
+        const order = new Order({
+            tran_id: tran_id,
+            owner: req.user._id,
+            amount: total,
+            coupon: coupon ? coupon.trim().toUpperCase() : null,
+            // desc: desc,
+            products: existingCarts.map((cart) => ({
+                productId: cart.productId._id,
+                quantity: cart.quantity
+            }))
+        });
+
+        await order.save();
+
+        return res.status(200).json({
+            success: true,
+            data: response.data
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.response?.data || error.message
+        });
+    }
+};
+
+module.exports = {
+    paymentCreateController,
+   
+};
