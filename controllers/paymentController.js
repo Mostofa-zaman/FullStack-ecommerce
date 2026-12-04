@@ -1,8 +1,10 @@
-const axios = require('axios')
-const Cart = require('../models/cartSchema')
-const Coupon = require('../models/couponSchema')
-const Order = require('../models/orderSchema')
-const Product = require('../models/productSchema')
+
+const axios = require('axios');
+const Cart = require('../models/cartSchema');
+const Coupon = require('../models/couponSchema');
+const Order = require('../models/orderSchema');
+const Product = require('../models/productSchema');
+const User = require('../models/userSchema');
 
 const paymentCreateController = async (req, res) => {
     try {
@@ -99,20 +101,27 @@ const paymentCreateController = async (req, res) => {
         const dbUser = await User.findById(user._id).lean();
         const customer = req.body.customer || {};
 
+        if (!dbUser) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            });
+        }
+
         const paymentData = {
-            store_id: 'aamarpaytest',
-            tran_id: tran_id,
-            success_url: 'http://www.merchantdomain.com/successpage.html',
-            fail_url: 'http://www.merchantdomain.com/failedpage.html',
-            cancel_url: 'http://www.merchantdomain.com/cancelpage.html',
+            store_id: process.env.AAMARPAY_STORE_ID,
+            tran_id,
+            success_url: process.env.AAMARPAY_SUCCESS_URL,
+            fail_url: process.env.AAMARPAY_FAIL_URL,
+            cancel_url: process.env.AAMARPAY_CANCEL_URL,
             amount: total,
             currency: 'BDT',
-            signature_key: 'dbb74894e82415a2f7ff0ec3a97e4183',
+            signature_key: process.env.AAMARPAY_SIGNATURE_KEY,
             desc: 'Ecommerce Order Payment',
-            cus_name: customer.name || dbUser?.fullName || 'Customer',
+            cus_name: customer.name || dbUser.fullName || 'Customer',
             cus_email:
                 customer.email ||
-                dbUser?.email ||
+                dbUser.email ||
                 user.email ||
                 'customer@example.com',
             cus_add1: customer.address1 || 'N/A',
@@ -136,11 +145,10 @@ const paymentCreateController = async (req, res) => {
         );
 
         const order = new Order({
-            tran_id: tran_id,
-            owner: req.user._id,
+            tran_id,
+            owner: user._id,
             amount: total,
             coupon: coupon ? coupon.trim().toUpperCase() : null,
-            // desc: desc,
             products: existingCarts.map((cart) => ({
                 productId: cart.productId._id,
                 quantity: cart.quantity
@@ -186,7 +194,7 @@ const paymentVerificationController = async (req, res) => {
         }
 
         const response = await axios.get(
-            `https://sandbox.aamarpay.com/api/v1/trxcheck/request.php?request_id=${tran_id}&store_id=aamarpaytest&signature_key=dbb74894e82415a2f7ff0ec3a97e4183&type=json`,
+            `https://sandbox.aamarpay.com/api/v1/trxcheck/request.php?request_id=${encodeURIComponent(tran_id)}&store_id=${encodeURIComponent(process.env.AAMARPAY_STORE_ID)}&signature_key=${encodeURIComponent(process.env.AAMARPAY_SIGNATURE_KEY)}&type=json`,
             {
                 headers: {
                     'Content-Type': 'application/json'
@@ -194,10 +202,17 @@ const paymentVerificationController = async (req, res) => {
             }
         );
 
-        if (response.data.pay_status == 'Successful') {
+        const paymentStatus = response.data.pay_status;
+
+        if (paymentStatus === 'Successful') {
             await Order.findOneAndUpdate(
-                { tran_id },
-                { status: 'PAID' }
+                {
+                    tran_id,
+                    owner: req.user._id
+                },
+                {
+                    status: 'PAID'
+                }
             );
 
             await Cart.deleteMany({
@@ -215,13 +230,18 @@ const paymentVerificationController = async (req, res) => {
                 );
             }
 
-        } else if (response.data.pay_status == 'Failed') {
+        } else if (paymentStatus === 'Failed') {
             await Order.findOneAndUpdate(
-                { tran_id },
-                { status: 'FAILED' }
+                {
+                    tran_id,
+                    owner: req.user._id
+                },
+                {
+                    status: 'FAILED'
+                }
             );
 
-        } else if (response.data.pay_status === 'Not-Available') {
+        } else if (paymentStatus === 'Not-Available') {
             return res.status(404).json({
                 success: false,
                 message: 'Payment status is not available'
@@ -231,7 +251,7 @@ const paymentVerificationController = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: 'Payment verified successfully',
-            data: response.data.pay_status
+            data: paymentStatus
         });
 
     } catch (error) {
@@ -241,6 +261,7 @@ const paymentVerificationController = async (req, res) => {
         });
     }
 };
+
 const reOrderController = async (req, res) => {
     try {
         const { orderId } = req.params;
