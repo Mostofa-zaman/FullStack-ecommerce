@@ -10,10 +10,7 @@ _.get("/alluser",userController);
 
 _.post("/create/cart", createCart);
 
-_.post("/cart/incredecre", increDecre);
 
-
-_.get("/get/cart", getCart);
 
 
 _.post('/payment/create', paymentCreateController)
