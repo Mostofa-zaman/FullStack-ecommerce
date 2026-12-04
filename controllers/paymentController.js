@@ -1,3 +1,9 @@
+const axios = require('axios')
+const Cart = require('../models/cartSchema')
+const Coupon = require('../models/couponSchema')
+const Order = require('../models/orderSchema')
+const Product = require('../models/productSchema')
+
 const paymentCreateController = async (req, res) => {
     try {
         const { coupon = null } = req.body;

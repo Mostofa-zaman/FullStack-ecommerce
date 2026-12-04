@@ -1,6 +1,9 @@
 const express = require("express");
 const { createCategory, allCategories, createSubCategory,allSubCategories,allCategoryWiseSubCategories, allOwnerWiseCategories } = require("../controllers/vendorController");
 const { createProduct, allproducts, deleteProduct, categoryWiseProducts, subCategoryWiseProducts, ownerWiseProducts, bulkProductUploadController, updatePorductController} = require("../controllers/productController");
+const { createCouponController } = require("../controllers/CouponController");
+
+
 const _ = express.Router();
 const multer = require("multer");
 
@@ -433,7 +436,7 @@ _.get("/owner-products/:id", ownerWiseProducts);
  */
 _.post('/bulk/product', upload.single("files"), bulkProductUploadController);
 
-
+_.post('/coupon/create',createCouponController)
 
 
 
