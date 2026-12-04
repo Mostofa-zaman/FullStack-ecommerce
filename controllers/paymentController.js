@@ -156,7 +156,87 @@ const paymentCreateController = async (req, res) => {
     }
 };
 
+const paymentVerificationController = async (req, res) => {
+    try {
+        const { tran_id } = req.params;
+
+        const existingOrder = await Order.findOne({
+            tran_id,
+            owner: req.user._id
+        });
+
+        if (!existingOrder) {
+            return res.status(404).json({
+                success: false,
+                message: 'Order not found'
+            });
+        }
+
+        if (existingOrder.status === 'PAID') {
+            return res.status(200).json({
+                success: true,
+                message: 'Payment already verified'
+            });
+        }
+
+        const response = await axios.get(
+            `https://sandbox.aamarpay.com/api/v1/trxcheck/request.php?request_id=${tran_id}&store_id=aamarpaytest&signature_key=dbb74894e82415a2f7ff0ec3a97e4183&type=json`,
+            {
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            }
+        );
+
+        if (response.data.pay_status == 'Successful') {
+            await Order.findOneAndUpdate(
+                { tran_id },
+                { status: 'PAID' }
+            );
+
+            await Cart.deleteMany({
+                owner: existingOrder.owner
+            });
+
+            if (existingOrder.coupon) {
+                await Coupon.findOneAndUpdate(
+                    { code: existingOrder.coupon },
+                    {
+                        $addToSet: {
+                            redeemedBy: existingOrder.owner
+                        }
+                    }
+                );
+            }
+
+        } else if (response.data.pay_status == 'Failed') {
+            await Order.findOneAndUpdate(
+                { tran_id },
+                { status: 'FAILED' }
+            );
+
+        } else if (response.data.pay_status === 'Not-Available') {
+            return res.status(404).json({
+                success: false,
+                message: 'Payment status is not available'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Payment verified successfully',
+            data: response.data.pay_status
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: 'Internal server error'
+        });
+    }
+};
+
 module.exports = {
     paymentCreateController,
-   
+    paymentVerificationController
 };
