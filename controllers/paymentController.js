@@ -5,10 +5,12 @@ const Coupon = require('../models/couponSchema');
 const Order = require('../models/orderSchema');
 const Product = require('../models/productSchema');
 const User = require('../models/userSchema');
+const getPaymentPayload = require('../utils/paymentPayload')
+
 
 const paymentCreateController = async (req, res) => {
     try {
-        const { coupon = null } = req.body;
+        const { coupon = null, discountType = null } = req.body;
         const user = req.user;
 
         if (!user?._id) {
@@ -41,7 +43,24 @@ const paymentCreateController = async (req, res) => {
                 });
             }
 
-            total += cart.productId.price * cart.quantity;
+            const product = cart.productId;
+            let itemPrice = Number(product.price) || 0;
+            const discountPrice = Number(product.discountPrice);
+            const productDiscountType =
+                product.discountType || discountType;
+
+            if (discountPrice > 0) {
+                if (productDiscountType === 'percent') {
+                    itemPrice =
+                        itemPrice -
+                        (itemPrice * discountPrice) / 100;
+                } else if (productDiscountType === 'fixed') {
+                    itemPrice = itemPrice - discountPrice;
+                }
+            }
+
+            itemPrice = Math.max(0, itemPrice);
+            total += itemPrice * cart.quantity;
         }
 
         let couponDiscount = 0;
@@ -108,31 +127,13 @@ const paymentCreateController = async (req, res) => {
             });
         }
 
-        const paymentData = {
-            store_id: process.env.AAMARPAY_STORE_ID,
+        const paymentData = getPaymentPayload(
             tran_id,
-            success_url: process.env.AAMARPAY_SUCCESS_URL,
-            fail_url: process.env.AAMARPAY_FAIL_URL,
-            cancel_url: process.env.AAMARPAY_CANCEL_URL,
-            amount: total,
-            currency: 'BDT',
-            signature_key: process.env.AAMARPAY_SIGNATURE_KEY,
-            desc: 'Ecommerce Order Payment',
-            cus_name: customer.name || dbUser.fullName || 'Customer',
-            cus_email:
-                customer.email ||
-                dbUser.email ||
-                user.email ||
-                'customer@example.com',
-            cus_add1: customer.address1 || 'N/A',
-            cus_add2: customer.address2 || '',
-            cus_city: customer.city || 'Dhaka',
-            cus_state: customer.state || 'Dhaka',
-            cus_postcode: customer.postcode || '1000',
-            cus_country: customer.country || 'Bangladesh',
-            cus_phone: customer.phone || '01700000000',
-            type: 'json'
-        };
+            total,
+            dbUser,
+            customer,
+            user
+        );
 
         const response = await axios.post(
             'https://sandbox.aamarpay.com/jsonpost.php',
@@ -143,6 +144,13 @@ const paymentCreateController = async (req, res) => {
                 }
             }
         );
+
+        if (!response.data?.payment_url) {
+            return res.status(400).json({
+                success: false,
+                message: 'Payment session was not created'
+            });
+        }
 
         const order = new Order({
             tran_id,
@@ -159,7 +167,8 @@ const paymentCreateController = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            data: response.data
+            data: response.data,
+            payment_url: response.data.payment_url
         });
 
     } catch (error) {
@@ -205,6 +214,43 @@ const paymentVerificationController = async (req, res) => {
         const paymentStatus = response.data.pay_status;
 
         if (paymentStatus === 'Successful') {
+            const transactionId =
+                response.data.tran_id ||
+                response.data.mer_txnid ||
+                response.data.trx_id;
+            const paymentAmount = Number(
+                response.data.amount ||
+                response.data.pay_amount ||
+                response.data.total_amount
+            );
+            const paymentCurrency =
+                response.data.currency ||
+                response.data.cur;
+
+            if (!transactionId || transactionId !== tran_id) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Transaction ID does not match'
+                });
+            }
+
+            if (
+                !Number.isFinite(paymentAmount) ||
+                paymentAmount !== Number(existingOrder.amount)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Payment amount does not match'
+                });
+            }
+
+            if (paymentCurrency !== 'BDT') {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Payment currency does not match'
+                });
+            }
+
             await Order.findOneAndUpdate(
                 {
                     tran_id,
@@ -216,7 +262,12 @@ const paymentVerificationController = async (req, res) => {
             );
 
             await Cart.deleteMany({
-                owner: existingOrder.owner
+                owner: existingOrder.owner,
+                productId: {
+                    $in: existingOrder.products.map(
+                        (item) => item.productId
+                    )
+                }
             });
 
             if (existingOrder.coupon) {
@@ -275,6 +326,13 @@ const reOrderController = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: 'Order not found'
+            });
+        }
+
+        if (existingOrder.status !== 'PAID') {
+            return res.status(400).json({
+                success: false,
+                message: 'Reorder is allowed only for PAID orders'
             });
         }
 
