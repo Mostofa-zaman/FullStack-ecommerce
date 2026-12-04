@@ -235,8 +235,88 @@ const paymentVerificationController = async (req, res) => {
         });
     }
 };
+const reOrderController = async (req, res) => {
+    try {
+        const { orderId } = req.params;
+
+        const existingOrder = await Order.findOne({
+            _id: orderId,
+            owner: req.user._id
+        });
+
+        if (!existingOrder) {
+            return res.status(404).json({
+                success: false,
+                message: 'Order not found'
+            });
+        }
+
+        const itemsToRestore = [];
+
+        for (const item of existingOrder.products) {
+            const product = await Product.findById(item.productId);
+
+            if (!product) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'A product from this order no longer exists'
+                });
+            }
+
+            const existingCart = await Cart.findOne({
+                owner: req.user._id,
+                productId: item.productId
+            });
+
+            const quantity =
+                (existingCart ? existingCart.quantity : 0) + item.quantity;
+
+            const stock = Number(product.stock) || 0;
+
+            if (quantity > stock) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Stock out'
+                });
+            }
+
+            itemsToRestore.push({
+                item,
+                existingCart,
+                quantity
+            });
+        }
+
+        for (const { item, existingCart, quantity } of itemsToRestore) {
+            if (existingCart) {
+                existingCart.quantity = quantity;
+                await existingCart.save();
+
+            } else {
+                await Cart.create({
+                    owner: req.user._id,
+                    productId: item.productId,
+                    quantity: item.quantity
+                });
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Reorder added to cart successfully',
+            data: existingOrder.products
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: 'Internal server error'
+        });
+    }
+};
 
 module.exports = {
     paymentCreateController,
-    paymentVerificationController
+    paymentVerificationController,
+    reOrderController
 };

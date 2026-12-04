@@ -23,5 +23,5 @@ _.get("/get/cart", getCart);
 _.post("/payment/create", paymentCreateController);
 _.get("/verify/payment/:tran_id", paymentVerificationController);
 
-
+_.post("/reorder/:orderId", reOrderController);
 module.exports = _;
