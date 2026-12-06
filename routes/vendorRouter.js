@@ -2,24 +2,9 @@ const express = require("express");
 const { createCategory, allCategories, createSubCategory,allSubCategories,allCategoryWiseSubCategories, allOwnerWiseCategories } = require("../controllers/vendorController");
 const { createProduct, allproducts, deleteProduct, categoryWiseProducts, subCategoryWiseProducts, ownerWiseProducts, bulkProductUploadController, updatePorductController} = require("../controllers/productController");
 const { createCouponController } = require("../controllers/CouponController");
-
+const upload = require("../utils/multer");
 
 const _ = express.Router();
-const multer = require("multer");
-
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, './uploads')
-  },
-  filename: function (req, file, cb) {
-  let uniqueName = `ecom-${Date.now()}`
-      cb(null, uniqueName + '-' + file.originalname)
-
-  }
-})
-
-const upload = multer({ storage: storage })
 
 
 /**
