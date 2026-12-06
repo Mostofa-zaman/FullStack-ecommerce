@@ -421,7 +421,51 @@ _.get("/owner-products/:id", ownerWiseProducts);
  */
 _.post('/bulk/product', upload.single("files"), bulkProductUploadController);
 
-_.post('/coupon/create',createCouponController)
+/**
+ * @swagger
+ * /api/v1/user/coupon/create:
+ *   post:
+ *     summary: Create a new coupon
+ *     tags: [Coupon]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - code
+ *               - discountType
+ *               - discountValue
+ *             properties:
+ *               code:
+ *                 type: string
+ *                 example: SAVE10
+ *               discountType:
+ *                 type: string
+ *                 enum: [percent, fixed]
+ *                 example: percent
+ *               discountValue:
+ *                 type: number
+ *                 example: 10
+ *               minPurchase:
+ *                 type: number
+ *                 example: 1000
+ *               expireAt:
+ *                 type: string
+ *                 format: date-time
+ *                 example: "2026-12-31T23:59:59.000Z"
+ *     responses:
+ *       201:
+ *         description: Coupon created successfully
+ *       400:
+ *         description: Invalid coupon data
+ *       401:
+ *         description: Unauthorized
+ */
+_.post('/coupon/create', createCouponController);
 
 
 
