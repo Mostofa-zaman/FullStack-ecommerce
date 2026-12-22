@@ -1,54 +1,70 @@
-let User = require('../models/userSchema')
+let User = require("../models/userSchema");
 
-let allUserController =async (req,res,next)=>{
-      let users =await User.find({}).select('-password')
-   res.status(200).json({
-    success:true,
-    message:`${users.length} users found`,
-    data:users
-   })
-}
+let allUserController = async (req, res, next) => {
+  let users = await User.find({}).select("-password");
+  res.status(200).json({
+    success: true,
+    message: `${users.length} users found`,
+    data: users,
+  });
+};
 
-let singleUserController = async (req,res) => {
-    let {id} = req.params  
-    let data = await User.findById({_id:id}).select('-password')
-    res.status(200).json({
-        success : true,
-        message : `User information`,
-        data : data
-    })
-}
+const deleteUserController = async (req, res) => {
+  const { id } = req.params;
 
-let activeUserController = async (req,res) => {
+  const user = await User.findByIdAndDelete(id);
 
-    let data = await User.find({status : 'active'})
-    res.status(200).json({
-        success : true,
-        message : `Active user information`,
-        data : data
-    })
-}
+  if (!user) {
+    return res.status(404).json({
+      success: false,
+      message: "User not found",
+    });
+  }
 
-let deActiveUserController = async (req,res) => {
+  return res.status(200).json({
+    success: true,
+    message: "User deleted successfully",
+  });
+};
 
-    let data = await User.find({status : 'deactive'})
-    res.status(200).json({
-        success : true,
-        message : `Deactive user information`,
-        data : data
-    })
-}
 
-let updateUserController = async (req,res) => {
-    
-    let {id} = req.params
+let singleUserController = async (req, res) => {
+  let { id } = req.params;
+  let data = await User.findById({ _id: id }).select("-password");
+  res.status(200).json({
+    success: true,
+    message: `User information`,
+    data: data,
+  });
+};
 
-    await User.findByIdAndUpdate({_id:id},req.body,{new:true})
-    res.status(200).json({
-        success : true,
-        message : "User updated successfully"
-    })
-}
+let activeUserController = async (req, res) => {
+  let data = await User.find({ status: "active" });
+  res.status(200).json({
+    success: true,
+    message: `Active user information`,
+    data: data,
+  });
+};
+
+let deActiveUserController = async (req, res) => {
+  let data = await User.find({ status: "deactive" });
+  res.status(200).json({
+    success: true,
+    message: `Deactive user information`,
+    data: data,
+  });
+};
+
+let updateUserController = async (req, res) => {
+  let { id } = req.params;
+
+  await User.findByIdAndUpdate({ _id: id }, req.body, { new: true });
+  res.status(200).json({
+    success: true,
+    message: "User updated successfully",
+  });
+};
 
 let updateCategoryController = async (req, res) => {
   let { id } = req.params;
@@ -60,7 +76,7 @@ let updateCategoryController = async (req, res) => {
   let updatedCategory = await Categories.findByIdAndUpdate(
     { _id: id },
     req.body,
-    { new: true }
+    { new: true },
   );
 
   if (!updatedCategory) {
@@ -95,8 +111,13 @@ let deleteCategoryController = async (req, res) => {
   });
 };
 
-
-
-
-
-module.exports ={allUserController,singleUserController,activeUserController,deActiveUserController,updateUserController,updateCategoryController,deleteCategoryController}
+module.exports = {
+  allUserController,
+  deleteUserController,
+  singleUserController,
+  activeUserController,
+  deActiveUserController,
+  updateUserController,
+  updateCategoryController,
+  deleteCategoryController,
+};

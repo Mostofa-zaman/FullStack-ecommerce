@@ -20,11 +20,7 @@ const paymentCreateController = async (req, res) => {
             });
         }
 
-        const existingCarts = await Cart.find({
-            owner: user._id
-        })
-            .populate('productId')
-            .lean();
+        const existingCarts = await Cart.find({owner: user._id}).populate('productId').lean();
 
         if (!existingCarts.length) {
             return res.status(404).json({
@@ -400,8 +396,35 @@ const reOrderController = async (req, res) => {
     }
 };
 
+const getAllOrdersController = async (req, res) => {
+    try {
+        let { id } = req.params;
+
+        let data = await Order.find({ owner: id });
+
+        if (!data.length) {
+            return res.status(404).json({
+                success: false,
+                message: "No orders found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: data
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 module.exports = {
     paymentCreateController,
     paymentVerificationController,
-    reOrderController
+    reOrderController,
+    getAllOrdersController
 };

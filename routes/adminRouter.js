@@ -1,7 +1,7 @@
 const express = require("express");
 
-const { allUserController, singleUserController, activeUserController, deActiveUserController, updateUserController,  updateCategoryController, deleteCategoryController,  } = require("../controllers/adminController");
-const { deleteUserController } = require("../controllers/deleteUserController");
+const { allUserController, singleUserController, activeUserController, deActiveUserController, updateUserController,  updateCategoryController, deleteCategoryController, deleteUserController,  } = require("../controllers/adminController");
+
 
 const _ = express.Router();
 
@@ -23,6 +23,8 @@ const _ = express.Router();
  *         description: Unauthorized
  */
 _.get("/all-user", allUserController);
+
+_.delete('./deleteUser/:id',deleteUserController)
 
 
 /**

@@ -1,4 +1,5 @@
 let Product = require("../models/productSchema");
+let Order = require("../models/orderSchema");
 
 const readSheet = require("read-excel-file/node");
 
@@ -329,6 +330,23 @@ const updatePorductController = async (req, res) => {
 };
 
 
+let ratingController = async (req, res) => {
+
+    let { user, productId, rating } = req.body;
+
+    let existingOrder = await Order.findOne({
+      user: user,
+      "products.product": productId, 
+    });
+
+
+console.log(existingOrder);
+ 
+
+
+  
+};
+
 module.exports = {
   createProduct,
   allproducts,
@@ -338,4 +356,5 @@ module.exports = {
   ownerWiseProducts,
   bulkProductUploadController,
   updatePorductController,
+  ratingController
 };

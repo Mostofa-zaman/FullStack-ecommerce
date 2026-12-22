@@ -4,12 +4,14 @@ const {
   paymentCreateController,
   paymentVerificationController,
   reOrderController,
+  getAllOrdersController,
 } = require("../controllers/paymentController");
 const {
   createCart,
   increDecre,
   getCart,
 } = require("../controllers/cartController");
+const { ratingController } = require("../controllers/productController");
 
 const _ = express.Router();
 
@@ -239,5 +241,10 @@ _.get("/verify/payment/:tran_id", paymentVerificationController);
  *       500:
  *         description: Internal server error
  */
-_.post("/reorder/:orderId", reOrderController);
+_.post("/reorder/:orderid", reOrderController);
+
+_.get('/get/order/:id',getAllOrdersController)
+
+_.post('/rating',ratingController)
+
 module.exports = _;
